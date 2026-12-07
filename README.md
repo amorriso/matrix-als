@@ -1,9 +1,25 @@
 # matrix-als
 
-You have ratings from some users for some items. A user who gave an item a zero
-told you something. A user who never rated it gave you no observation at all.
-`matrix-als` keeps that distinction and learns a pair of low-rank factor
-matrices you can use to predict individual missing scores.
+**Learn what someone might love from the few things they have rated.**
+
+The Netflix Prize put this challenge on the map. Launched in October 2006,
+the competition asked teams to predict movie ratings from a sparse history:
+about 480,000 viewers, 17,770 movies and 100 million ratings. Even at that
+scale, each viewer had rated only a tiny fraction of the catalogue. How can
+those few ratings tell you what someone might think of a movie they have never
+seen?
+
+`matrix-als` learns a compact vector for every user and every movie. A user’s
+ratings reveal the kinds of movies they tend to like. Movies with similar
+rating patterns end up near one another in the learned space. The model uses
+those vectors to estimate a user’s rating for an unseen movie, or to find
+movies and users with similar preferences.
+
+This is collaborative filtering: discover shared patterns across many
+incomplete rating histories, then use those patterns to make useful
+predictions. The same approach applies to products, books, music and any other
+catalogue where users rate or interact with only a small part of what is
+available.
 
 Pass a small table with gaps directly, or train from arrays of observed
 coordinates when the user-by-item table would be too large to allocate. The
