@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68", "Cython>=3.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "matrix-als"
+version = "0.1.0"
+description = "Threaded alternating least squares for partially observed matrices"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23"]
+readme = "README.md"
+
+[project.urls]
+Repository = "https://github.com/amorriso/matrix-als"
+
+[tool.setuptools]
+packages = ["matrix_als"]
+
+[tool.setuptools.package-data]
+matrix_als = ["*.pyx"]

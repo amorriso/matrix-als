@@ -1,0 +1,159 @@
+# matrix-als
+
+You have ratings from some users for some items. A user who gave an item a zero
+told you something. A user who never rated it gave you no observation at all.
+`matrix-als` keeps that distinction and learns a pair of low-rank factor
+matrices you can use to predict individual missing scores.
+
+Pass a small table with gaps directly, or train from arrays of observed
+coordinates when the user-by-item table would be too large to allocate. The
+solver runs in compiled Cython and can update independent users or items on
+multiple CPU threads.
+
+## Complete your first matrix
+
+In this table each row is a different multiple of the same pattern. Two
+entries are unknown. Fit one latent factor and ask for just those entries.
+
+```python
+import numpy as np
+from matrix_als import fit
+
+ratings = np.array([[1., 2., np.nan],
+                    [2., np.nan, 6.],
+                    [3., 6., 9.]])
+model = fit(ratings, rank=1, regularization=0.0001, iterations=40, seed=42)
+print(model.predict([0, 1], [2, 1]).round(2))
+# [3. 4.]
+```
+
+From a fresh checkout, install the package as described below, then run
+`python examples/complete_matrix.py` to fill a copy of the table and inspect
+its fitted singular values.
+
+## Install from the repository
+
+Use Python 3.10 or later and a C compiler compatible with your Python
+installation. From a shell with access to the repository, run the following.
+
+```bash
+git clone git@github.com:amorriso/matrix-als.git
+cd matrix-als
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+```
+
+On Windows, activate with `.venv\Scripts\activate` and use the Microsoft C++
+Build Tools for CPython. Pip uses an isolated build environment with Cython
+and setuptools to compile the extension. NumPy is the runtime dependency.
+For development, use `python -m pip install -e .` and rerun that command after
+editing the Cython kernel.
+
+## Work with sparse ratings
+
+Keep a stable mapping from your user and item IDs to integer indices starting
+at zero. Save the mapping alongside the factors if you will score new pairs
+later. The shape tells the model how many IDs there are on each axis.
+
+```python
+from matrix_als import fit_observed
+
+model = fit_observed(
+    rows=[0, 0, 1, 1, 2, 2],
+    columns=[1, 2, 0, 2, 0, 1],
+    values=[4., 0., 2., 3., 1., 5.],
+    shape=(3, 3),
+    rank=2,
+    regularization=0.05,
+    iterations=20,
+    threads=4,
+    seed=17,
+)
+score = model.predict(0, 0)
+scores_for_user_1 = model.predict(1, [0, 1, 2])
+```
+
+Triples may arrive in any order. Each repeated coordinate contributes one
+more observation to the objective. For a SciPy sparse matrix, use
+`coo = ratings.tocoo()` and pass `coo.row, coo.col, coo.data` with
+`shape=coo.shape`. Explicitly stored zeros participate in the fit. An empty
+row or column gets a zero factor and scores zero. Applications with new
+users or items may want to supply their own cold-start ranking.
+
+## Choose the fit
+
+Both entry points accept the same keyword options.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `rank` | required | Number of latent factors, from 1 to the smaller matrix dimension. |
+| `regularization` | `0.05` | Positive ridge strength per observation. Larger values shrink factors more strongly. |
+| `iterations` | `15` | Number of full row and column update sweeps. |
+| `threads` | `None` | Worker limit. The default uses CPU affinity where available, otherwise OS CPU count. Small problems run serially. |
+| `seed` | `None` | Set an integer seed to repeat the random initialization. |
+
+`fit` accepts a two-dimensional real numeric array with missing entries
+marked by NaN. `fit_observed` accepts three equally sized one-dimensional
+arrays and an explicit shape. Provide at least one observed rating. Observed
+values must be finite. Predicting all items creates a score for each candidate,
+so score large catalogs in batches.
+
+For collaborative filtering, split observed pairs into training and validation
+sets before choosing the rank, ridge strength and sweep count. The
+[recommendation example](examples/recommend.py) evaluates held-out RMSE
+against a mean-rating baseline, then ranks unseen items for one user.
+
+## What the factors represent
+
+For observed triples `(i, j, value)`, the prediction is the dot product of
+`model.rows[i]` and `model.columns[j]`. Fitting minimizes the following
+objective by alternately solving ridge regressions for each row and column.
+
+```text
+sum over ratings (value - dot(row[i], column[j]))²
++ regularization * sum over rows    count[i] * ||row[i]||²
++ regularization * sum over columns count[j] * ||column[j]||²
+```
+
+The count-weighted penalty follows the original ALS implementation. Factors
+and predictions use float64. Predictions can fall outside the training rating
+scale. To reconstruct a small fitted table, use `model.rows @ model.columns.T`.
+To get orthonormal singular vectors and singular values of that fitted table,
+call `u, s, vt = model.svd()`. This computes QR decompositions of the two
+factor matrices and an SVD of their small central product. Fitted scores can
+differ from observed ratings. To fill only gaps in the input, assign the
+predictions only at missing coordinates as in the first example.
+
+## CPU and memory use
+
+The sparse path groups observations once along each axis. The Cython kernel
+accumulates the lower triangle of the regularized normal equations and solves
+each system by Cholesky factorization. Worker threads release the Python GIL,
+own their solve buffers, and write disjoint factor rows. Each half-sweep
+finishes before the next begins. This training kernel uses native threads
+without an OpenMP build dependency.
+
+For M ratings, U rows, I columns, rank K and T workers, working storage scales
+as O(M + (U + I)K + TK²). Each sweep costs O(MK² + (U + I)K³) in the worst
+case. The dense entry point additionally scans the supplied table. Higher
+rank increases solve cost quickly. For ill-conditioned data, scale the
+observations or increase regularization if a solve reports numerical failure.
+
+Measure on your own sparsity pattern and hardware. In one Linux run with
+300,000 synthetic ratings, rank 16 and five sweeps, the median end-to-end fit
+over three runs took 0.999 s with one thread and 0.856 s with four. This
+includes grouping and initialization. See the [examples guide](examples/README.md)
+for the benchmark command, dataset and timing boundaries.
+
+## Verify the checkout
+
+```bash
+python -m unittest discover -s tests -v
+python examples/complete_matrix.py
+python examples/recommend.py
+python examples/benchmark.py --threads 1 2 4
+```
+
+The tests compare alternating updates to independent augmented least-squares
+solves, check missing-entry prediction and exercise thread equivalence.
