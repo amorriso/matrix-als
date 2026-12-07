@@ -33,8 +33,11 @@ items. These numbers describe the synthetic example. With real data, choose
 a split that reflects when ratings become available.
 
 To adapt the script, replace the generated triples with your mapped user IDs,
-item IDs and numeric ratings. Keep the same ID mapping for held-out pairs and
-for serving predictions. Compare ranks on a validation split, then evaluate
+item IDs and numeric observations. For implicit feedback, events like clicks
+or purchases can be numeric signals. Decide whether missing interactions are
+unknown or sampled negatives before training, since this example uses squared
+error and treats each supplied value as a target. Keep the same ID mapping for
+held-out pairs and serving predictions. Compare ranks on a validation split, then evaluate
 the chosen settings on a separate test split.
 
 ## Measure thread scaling

@@ -1,25 +1,27 @@
 # matrix-als
 
-**Learn what someone might love from the few things they have rated.**
+**Learn what someone might love from what they watch, click, buy or rate.**
 
 The Netflix Prize put this challenge on the map. Launched in October 2006,
 the competition asked teams to predict movie ratings from a sparse history:
 about 480,000 viewers, 17,770 movies and 100 million ratings. Even at that
 scale, each viewer had rated only a tiny fraction of the catalogue. How can
-those few ratings tell you what someone might think of a movie they have never
+those few signals tell you what someone might think of a movie they have never
 seen?
 
 `matrix-als` learns a compact vector for every user and every movie. A user’s
-ratings reveal the kinds of movies they tend to like. Movies with similar
-rating patterns end up near one another in the learned space. The model uses
+ratings or interactions reveal the kinds of movies they tend to like. Movies
+with similar response patterns end up near one another in the learned space. The model uses
 those vectors to estimate a user’s rating for an unseen movie, or to find
 movies and users with similar preferences.
 
 This is collaborative filtering: discover shared patterns across many
-incomplete rating histories, then use those patterns to make useful
-predictions. The same approach applies to products, books, music and any other
-catalogue where users rate or interact with only a small part of what is
-available.
+incomplete histories, then use those patterns to make useful predictions.
+The Netflix Prize used explicit star ratings. The same factorization can also
+learn from implicit feedback such as views, clicks, purchases or listens, once
+those events are represented as numeric preference signals. It applies to
+products, books, music and any catalogue where each person touches only a
+small part of what is available.
 
 Pass a small table with gaps directly, or train from arrays of observed
 coordinates when the user-by-item table would be too large to allocate. The
@@ -66,7 +68,7 @@ and setuptools to compile the extension. NumPy is the runtime dependency.
 For development, use `python -m pip install -e .` and rerun that command after
 editing the Cython kernel.
 
-## Work with sparse ratings
+## Work with sparse observations
 
 Keep a stable mapping from your user and item IDs to integer indices starting
 at zero. Save the mapping alongside the factors if you will score new pairs
@@ -115,15 +117,22 @@ arrays and an explicit shape. Provide at least one observed rating. Observed
 values must be finite. Predicting all items creates a score for each candidate,
 so score large catalogs in batches.
 
-For collaborative filtering, split observed pairs into training and validation
-sets before choosing the rank, ridge strength and sweep count. The
+For explicit rating prediction, split observed pairs into training and validation
+sets before choosing the rank, ridge strength and sweep count. For implicit
+feedback, an event is evidence of engagement, not a stated rating. The current
+solver can fit numeric event signals, such as interaction counts or positive
+values with sampled non-events encoded as zero. This is a basic numeric ALS
+objective. It does not implement confidence-weighted implicit ALS, where
+unobserved pairs receive a lower confidence instead of being treated as
+ordinary zero targets. Validate implicit recommendations with a ranking metric
+such as recall at K or NDCG. The
 [recommendation example](examples/recommend.py) evaluates held-out RMSE
 against a mean-rating baseline, then ranks unseen items for one user.
 
 ## What the factors represent
 
-For observed triples `(i, j, value)`, the prediction is the dot product of
-`model.rows[i]` and `model.columns[j]`. Fitting minimizes the following
+For numeric observation triples `(i, j, value)`, the prediction is the dot
+product of `model.rows[i]` and `model.columns[j]`. Fitting minimizes the following
 objective by alternately solving ridge regressions for each row and column.
 
 ```text
